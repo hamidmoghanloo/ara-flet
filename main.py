@@ -1,9 +1,11 @@
 import os
 import sys
 
-from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
+import psycopg2
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget
 
 from db import init_db
+from i18n import tr, translator
 from login_page import LoginPage
 from register_page import RegisterPage
 from dashboard_page import DashboardPage
@@ -14,7 +16,6 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("AdminPanel — Login")
         self.setMinimumSize(1200, 800)
         self.resize(1280, 820)
 
@@ -28,25 +29,30 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.register_page)
         self.dashboard_page = None
 
-        self.stack.setCurrentWidget(self.login_page)
+        translator.language_changed.connect(self.update_title)
+        self.show_login()
+
+    def update_title(self, *_):
+        self.setWindowTitle(tr(self._title_key))
+
+    def _go(self, widget, title_key):
+        self._title_key = title_key
+        self.stack.setCurrentWidget(widget)
+        self.update_title()
 
     def show_register(self):
-        self.stack.setCurrentWidget(self.register_page)
-        self.setWindowTitle("AdminPanel — Register")
+        self._go(self.register_page, "win_register")
 
     def show_login(self):
-        self.stack.setCurrentWidget(self.login_page)
-        self.setWindowTitle("AdminPanel — Login")
+        self._go(self.login_page, "win_login")
 
     def handle_login_success(self, user):
         self.dashboard_page = DashboardPage(user, self.handle_logout)
         self.stack.addWidget(self.dashboard_page)
-        self.stack.setCurrentWidget(self.dashboard_page)
-        self.setWindowTitle("AdminPanel — Dashboard")
+        self._go(self.dashboard_page, "win_dashboard")
 
     def handle_logout(self):
-        self.stack.setCurrentWidget(self.login_page)
-        self.setWindowTitle("AdminPanel — Login")
+        self.show_login()
         if self.dashboard_page is not None:
             self.stack.removeWidget(self.dashboard_page)
             self.dashboard_page.deleteLater()
@@ -54,14 +60,22 @@ class MainWindow(QMainWindow):
 
 
 def main():
-    init_db()
-
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 
     qss_path = os.path.join(BASE_DIR, "style.qss")
     with open(qss_path, "r", encoding="utf-8") as f:
         app.setStyleSheet(f.read())
+
+    try:
+        init_db()
+    except psycopg2.Error as error:
+        QMessageBox.critical(
+            None, "Database error",
+            f"Could not connect to PostgreSQL.\n\nCheck DB_HOST, DB_NAME, DB_USER "
+            f"and DB_PASSWORD in db.py.\n\n{error}"
+        )
+        sys.exit(1)
 
     window = MainWindow()
     window.show()

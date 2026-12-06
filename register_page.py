@@ -4,96 +4,94 @@ from PySide6.QtWidgets import (
 )
 
 from animated_background import AnimatedBackground
-from db import add_user
-from captcha import generate_captcha_text, render_captcha_pixmap
+from captcha import generate_code, draw_captcha
+from db import add_user, EMAIL_PATTERN, MIN_PASSWORD_LENGTH
+from i18n import tr, translator
 
 
 class RegisterPage(QWidget):
-    def __init__(self, on_register_success, on_go_login):
+    def __init__(self, on_registered, on_go_login):
         super().__init__()
-        self.on_register_success = on_register_success
+        self.on_registered = on_registered
         self.on_go_login = on_go_login
-        self.captcha_text = generate_captcha_text()
+        self.captcha_code = ""
 
         self.bg = AnimatedBackground(self)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
 
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(24, 18, 24, 0)
+        self.lang_btn = QPushButton()
+        self.lang_btn.setObjectName("langBtn")
+        self.lang_btn.clicked.connect(lambda _=False: translator.toggle())
+        top_row.addStretch()
+        top_row.addWidget(self.lang_btn)
+        outer.addLayout(top_row)
+        outer.addStretch()
+
         card = QFrame()
         card.setObjectName("card")
-        card.setFixedWidth(460)
+        card.setFixedWidth(440)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(40, 30, 40, 30)
-        card_layout.setSpacing(10)
+        card_layout.setContentsMargins(40, 32, 40, 32)
+        card_layout.setSpacing(12)
 
-        title = QLabel("Create Account")
-        title.setObjectName("title")
-        subtitle = QLabel("Fill in your details to get started")
-        subtitle.setObjectName("subtitle")
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        self.subtitle = QLabel()
+        self.subtitle.setObjectName("subtitle")
+        self.subtitle.setWordWrap(True)
 
         self.name_input = QLineEdit()
-        self.name_input.setPlaceholderText("Full name")
-
         self.age_input = QLineEdit()
-        self.age_input.setPlaceholderText("Age")
-
         self.email_input = QLineEdit()
-        self.email_input.setPlaceholderText("Email address")
-
         self.password_input = QLineEdit()
-        self.password_input.setPlaceholderText("Password")
         self.password_input.setEchoMode(QLineEdit.Password)
-
         self.confirm_input = QLineEdit()
-        self.confirm_input.setPlaceholderText("Confirm password")
         self.confirm_input.setEchoMode(QLineEdit.Password)
 
         captcha_row = QHBoxLayout()
         self.captcha_label = QLabel()
-        self.captcha_label.setFixedSize(160, 60)
-        self._refresh_captcha_image()
-
-        refresh_btn = QPushButton("\u27f3")
-        refresh_btn.setObjectName("refreshBtn")
-        refresh_btn.setFixedSize(36, 36)
-        refresh_btn.setToolTip("Get a new code")
-        refresh_btn.clicked.connect(self.refresh_captcha)
-
+        self.captcha_label.setObjectName("captchaImage")
+        self.captcha_refresh = QPushButton("\u27f3")
+        self.captcha_refresh.setObjectName("secondaryBtn")
+        self.captcha_refresh.setFixedWidth(46)
+        self.captcha_refresh.clicked.connect(self.refresh_captcha)
         captcha_row.addWidget(self.captcha_label)
-        captcha_row.addWidget(refresh_btn)
+        captcha_row.addWidget(self.captcha_refresh)
         captcha_row.addStretch()
 
         self.captcha_input = QLineEdit()
-        self.captcha_input.setPlaceholderText("Enter the code shown above")
+        self.captcha_input.returnPressed.connect(self.handle_register)
 
-        register_btn = QPushButton("CREATE ACCOUNT")
-        register_btn.setObjectName("primaryBtn")
-        register_btn.clicked.connect(self.handle_register)
+        self.register_btn = QPushButton()
+        self.register_btn.setObjectName("primaryBtn")
+        self.register_btn.clicked.connect(self.handle_register)
 
         login_row = QHBoxLayout()
-        login_label = QLabel("Already have an account?")
-        login_label.setObjectName("mutedLabel")
-        login_btn = QPushButton("Log In")
-        login_btn.setObjectName("linkBtn")
-        login_btn.clicked.connect(self.on_go_login)
-        login_row.addWidget(login_label)
-        login_row.addWidget(login_btn)
+        self.login_label = QLabel()
+        self.login_label.setObjectName("mutedLabel")
+        self.login_btn = QPushButton()
+        self.login_btn.setObjectName("linkBtn")
+        self.login_btn.clicked.connect(self.on_go_login)
+        login_row.addWidget(self.login_label)
+        login_row.addWidget(self.login_btn)
         login_row.addStretch()
 
-        card_layout.addWidget(title)
-        card_layout.addWidget(subtitle)
-        card_layout.addWidget(self.name_input)
-        card_layout.addWidget(self.age_input)
-        card_layout.addWidget(self.email_input)
-        card_layout.addWidget(self.password_input)
-        card_layout.addWidget(self.confirm_input)
+        card_layout.addWidget(self.title)
+        card_layout.addWidget(self.subtitle)
+        card_layout.addSpacing(6)
+        for widget in (self.name_input, self.age_input, self.email_input,
+                       self.password_input, self.confirm_input):
+            card_layout.addWidget(widget)
         card_layout.addLayout(captcha_row)
         card_layout.addWidget(self.captcha_input)
-        card_layout.addWidget(register_btn)
+        card_layout.addSpacing(4)
+        card_layout.addWidget(self.register_btn)
         card_layout.addLayout(login_row)
 
-        outer.addStretch()
         center_row = QHBoxLayout()
         center_row.addStretch()
         center_row.addWidget(card)
@@ -101,62 +99,72 @@ class RegisterPage(QWidget):
         outer.addLayout(center_row)
         outer.addStretch()
 
+        self.refresh_captcha()
+        translator.language_changed.connect(self.retranslate)
+        self.retranslate()
+
+    def retranslate(self, *_):
+        self.lang_btn.setText(tr("lang_button"))
+        self.title.setText(tr("reg_title"))
+        self.subtitle.setText(tr("reg_subtitle"))
+        self.name_input.setPlaceholderText(tr("ph_name"))
+        self.age_input.setPlaceholderText(tr("ph_age"))
+        self.email_input.setPlaceholderText(tr("ph_email"))
+        self.password_input.setPlaceholderText(tr("ph_password"))
+        self.confirm_input.setPlaceholderText(tr("ph_confirm_password"))
+        self.captcha_input.setPlaceholderText(tr("ph_captcha"))
+        self.captcha_refresh.setToolTip(tr("captcha_tip"))
+        self.register_btn.setText(tr("register_btn"))
+        self.login_label.setText(tr("have_account"))
+        self.login_btn.setText(tr("back_login"))
+
     def resizeEvent(self, event):
         self.bg.setGeometry(0, 0, self.width(), self.height())
         self.bg.lower()
         super().resizeEvent(event)
 
-    def _refresh_captcha_image(self):
-        pixmap = render_captcha_pixmap(self.captcha_text)
-        self.captcha_label.setPixmap(pixmap)
-
     def refresh_captcha(self):
-        self.captcha_text = generate_captcha_text()
-        self._refresh_captcha_image()
+        self.captcha_code = generate_code()
+        self.captcha_label.setPixmap(draw_captcha(self.captcha_code))
         self.captcha_input.clear()
+
+    def clear_fields(self):
+        for field in (self.name_input, self.age_input, self.email_input,
+                      self.password_input, self.confirm_input):
+            field.clear()
+        self.refresh_captcha()
+
+    def _warn(self, key):
+        QMessageBox.warning(self, tr("invalid_title"), tr(key, n=MIN_PASSWORD_LENGTH))
 
     def handle_register(self):
         name = self.name_input.text().strip()
-        age_text = self.age_input.text().strip()
-        email = self.email_input.text().strip()
+        age = self.age_input.text().strip()
+        email = self.email_input.text().strip().lower()
         password = self.password_input.text()
         confirm = self.confirm_input.text()
-        captcha_entry = self.captcha_input.text().strip()
+        captcha = self.captcha_input.text().strip().upper()
 
-        if not all([name, age_text, email, password, confirm, captcha_entry]):
-            QMessageBox.warning(self, "Missing info", "Please fill in every field.")
-            return
-
-        if not age_text.isdigit():
-            QMessageBox.warning(self, "Invalid age", "Age must be a whole number.")
-            return
-
-        if "@" not in email or "." not in email:
-            QMessageBox.warning(self, "Invalid email", "Please enter a valid email address.")
-            return
-
+        if not name or not age or not email or not password or not confirm or not captcha:
+            return self._warn("msg_fill_all")
+        if not age.isdigit() or not (1 <= int(age) <= 120):
+            return self._warn("msg_age_range")
+        if not EMAIL_PATTERN.match(email):
+            return self._warn("msg_invalid_email")
+        if len(password) < MIN_PASSWORD_LENGTH:
+            return self._warn("msg_pw_short")
         if password != confirm:
-            QMessageBox.warning(self, "Password mismatch", "Passwords do not match.")
+            return self._warn("msg_pw_mismatch")
+        if captcha != self.captcha_code:
+            self.refresh_captcha()
+            return self._warn("msg_captcha_wrong")
+
+        ok, key = add_user(name, int(age), email, password)
+        if not ok:
+            self.refresh_captcha()
+            QMessageBox.warning(self, tr("error_title"), tr(key, n=MIN_PASSWORD_LENGTH))
             return
 
-        if captcha_entry.upper() != self.captcha_text.upper():
-            QMessageBox.critical(self, "Captcha failed", "The captcha code is incorrect.")
-            self.refresh_captcha()
-            return
-
-        ok, message = add_user(name, int(age_text), email, password)
-        if ok:
-            QMessageBox.information(self, "Success", message)
-            self._clear_fields()
-            self.on_register_success()
-        else:
-            QMessageBox.critical(self, "Registration failed", message)
-            self.refresh_captcha()
-
-    def _clear_fields(self):
-        self.name_input.clear()
-        self.age_input.clear()
-        self.email_input.clear()
-        self.password_input.clear()
-        self.confirm_input.clear()
-        self.refresh_captcha()
+        QMessageBox.information(self, tr("success_title"), tr(key))
+        self.clear_fields()
+        self.on_registered()

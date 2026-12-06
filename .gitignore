@@ -1,0 +1,8 @@
+.env
+users.db
+.mcp.json
+.venv/
+__pycache__/
+*.pyc
+.idea/
+.vscode/

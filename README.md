@@ -1,52 +1,22 @@
-# AdminPanel — Login / Register / Dashboard (PySide6)
+# AdminPanel (PySide6 + PostgreSQL)
 
-A pure-Python desktop app: animated blue/black login & register screens
-(with a real captcha), backed by SQLite, leading into an admin dashboard
-that lists every registered user.
+Desktop admin panel with English / Persian (RTL) language switch.
 
-## Run it in PyCharm
+## Features
+- Register (with image captcha) and log in; passwords hashed with PBKDF2 + salt
+- **Language button** (English / فارسی) on every page; Persian switches the layout to right-to-left
+- **Edit name, age, email** of any user: click a row in the table, then "Edit Selected User"
+- **Change password** (sidebar > ACCOUNT): signed-in user, needs the current password
+- **Forgot password?** link on the login page (no identity check, see warning)
+- Users table shows each user's stored password **hash** (real passwords cannot be shown, they are not stored)
 
-1. Unzip `AdminPanelApp.zip` and open the `AdminPanelApp` folder as a
-   PyCharm project.
-2. In PyCharm: **File → Settings → Project → Python Interpreter →
-   Add Interpreter** (or just use the terminal at the bottom).
-3. Install the one dependency:
-   ```
-   pip install -r requirements.txt
-   ```
-4. Right-click `main.py` → **Run 'main'**. A 1280×820 desktop window opens.
+## Run
+1. Install PostgreSQL and create a database (default name: `users_db`).
+2. `pip install -r requirements.txt`
+3. Set your database login, either by editing `DB_CONFIG` in `db.py` or with the
+   environment variables `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+4. `python main.py`
 
-No other language, framework, or build tool is involved — everything is
-plain Python + PySide6 (Qt for Python), run straight from PyCharm.
-
-## What's inside
-
-| File | Purpose |
-|---|---|
-| `main.py` | App entry point, switches between Login / Register / Dashboard |
-| `login_page.py` | Login screen (email + password, animated background) |
-| `register_page.py` | Registration screen: name, age, email, password, confirm, **captcha** |
-| `captcha.py` | Generates a random 5-character code and draws a distorted image of it (noise lines/dots, rotated letters) — no third-party image library needed |
-| `dashboard_page.py` | Sidebar + header + central data table + footer, listing every registered user |
-| `animated_background.py` | Floating glowing particles painted on a QTimer — the "motion in background" |
-| `db.py` | SQLite storage (`users.db`, created automatically on first run) |
-| `style.qss` | The blue-and-black theme applied to every screen |
-
-## How it works
-
-- **Register**: fill the form, solve the captcha shown in the image
-  (click the ⟲ icon for a new code if it's hard to read), submit. The
-  user is saved to `users.db`.
-- **Login**: enter the email/password you registered with.
-- **Dashboard**: shows every registered user's **name, age, email, and
-  password** in a sortable/searchable table, plus a live count in the
-  header. Use the search box to filter by name or email, and "Refresh"
-  to reload after a new registration.
-- **Log Out** (bottom of the sidebar) returns you to the login screen.
-
-## A note on the passwords column
-
-The dashboard intentionally displays raw passwords in the table, as
-requested. For any real-world / production app, passwords should be
-hashed (e.g. with `bcrypt`) before storage and never displayed in
-plain text — happy to wire that in if you'd like a more secure version.
+## Warning
+"Forgot password?" resets a password for **anyone who knows the email**. Use it only for
+learning/testing. For real use, add email verification.

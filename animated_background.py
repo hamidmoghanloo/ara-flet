@@ -1,64 +1,65 @@
 import random
 
+from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QRadialGradient
 from PySide6.QtWidgets import QWidget
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QPainter, QColor, QRadialGradient, QBrush
 
 
 class AnimatedBackground(QWidget):
-    """A widget that paints a dark blue/black gradient with slowly floating
-    glowing particles, used as an animated background layer behind the UI."""
+    """Dark blue gradient with softly glowing floating dots."""
 
-    def __init__(self, parent=None, particle_count=40):
+    PARTICLE_COUNT = 45
+
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.particles = [self._make_particle() for _ in range(particle_count)]
+        self.particles = []
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(30)
+        self.timer.start(33)
 
-    @staticmethod
-    def _make_particle():
+    def _spawn(self, width, height):
         return {
-            "x": random.uniform(0, 1),
-            "y": random.uniform(0, 1),
-            "r": random.uniform(4, 22),
-            "speed": random.uniform(0.0003, 0.0013),
-            "drift": random.uniform(-0.0004, 0.0004),
-            "alpha": random.uniform(40, 140),
+            "x": random.uniform(0, width),
+            "y": random.uniform(0, height),
+            "r": random.uniform(3, 9),
+            "vx": random.uniform(-0.4, 0.4),
+            "vy": random.uniform(-0.4, 0.4),
+            "a": random.randint(60, 140),
         }
 
+    def resizeEvent(self, event):
+        if not self.particles:
+            self.particles = [
+                self._spawn(max(self.width(), 1), max(self.height(), 1))
+                for _ in range(self.PARTICLE_COUNT)
+            ]
+        super().resizeEvent(event)
+
     def _tick(self):
+        if not self.isVisible():
+            return
+        w, h = self.width(), self.height()
         for p in self.particles:
-            p["y"] -= p["speed"]
-            p["x"] += p["drift"]
-            if p["y"] < -0.05:
-                p["y"] = 1.05
-                p["x"] = random.uniform(0, 1)
-            if p["x"] < -0.05 or p["x"] > 1.05:
-                p["x"] = random.uniform(0, 1)
+            p["x"] = (p["x"] + p["vx"]) % max(w, 1)
+            p["y"] = (p["y"] + p["vy"]) % max(h, 1)
         self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        w, h = max(self.width(), 1), max(self.height(), 1)
 
-        painter.fillRect(self.rect(), QColor("#050810"))
-
-        glow = QRadialGradient(w * 0.5, h * 0.35, max(w, h) * 0.85)
-        glow.setColorAt(0, QColor(20, 45, 90, 255))
-        glow.setColorAt(1, QColor(5, 8, 16, 255))
-        painter.fillRect(self.rect(), QBrush(glow))
+        gradient = QLinearGradient(0, 0, self.width(), self.height())
+        gradient.setColorAt(0.0, QColor("#050912"))
+        gradient.setColorAt(1.0, QColor("#0b1f44"))
+        painter.fillRect(self.rect(), gradient)
 
         painter.setPen(Qt.NoPen)
         for p in self.particles:
-            x, y, r = p["x"] * w, p["y"] * h, p["r"]
-            grad = QRadialGradient(x, y, r)
-            grad.setColorAt(0, QColor(80, 160, 255, int(p["alpha"])))
-            grad.setColorAt(1, QColor(80, 160, 255, 0))
-            painter.setBrush(QBrush(grad))
-            painter.drawEllipse(x - r, y - r, r * 2, r * 2)
-
-        painter.end()
+            radius = p["r"] * 4
+            glow = QRadialGradient(QPointF(p["x"], p["y"]), radius)
+            glow.setColorAt(0.0, QColor(77, 163, 255, p["a"]))
+            glow.setColorAt(1.0, QColor(77, 163, 255, 0))
+            painter.setBrush(QBrush(glow))
+            painter.drawEllipse(QPointF(p["x"], p["y"]), radius, radius)
