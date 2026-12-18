@@ -12,7 +12,7 @@ def get_connection():
         user=os.getenv("PGUSER", "postgres"),
         # Matches the local PostgreSQL password already used by this project.
         # Set PGPASSWORD to override it on another machine.
-        password=os.getenv("PGPASSWORD") or "12345",
+        password=os.getenv("PGPASSWORD", "12345"),
         host=os.getenv("PGHOST", "localhost"),
         port=os.getenv("PGPORT", "5432"),
     )
@@ -42,7 +42,7 @@ def add_user(name, age, email, password):
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO users (name, age, email, password) VALUES (%s, %s, %s, %s)",
+                    "INSERT INTO users (name, age, email, password) VALUES (%s, %s, %s, %s)", 
                     (name, age, email, password),
                 )
         return True, "Account created successfully."
@@ -78,6 +78,35 @@ def delete_user(user_id):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM users WHERE id = %s", (user_id,))
+            if not cur.rowcount:
+                return False, "User not found. Refresh the table and try again."
+    return True, "User deleted successfully."
+
+
+def update_user(user_id, name, age, email):
+    """Update profile details without changing the password."""
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE users SET name = %s, age = %s, email = %s WHERE id = %s",
+                    (name, age, email, user_id),
+                )
+                if not cur.rowcount:
+                    return False, "User not found. Refresh the table and try again."
+        return True, "User details updated."
+    except psycopg2.errors.UniqueViolation:
+        return False, "That email is already registered."
+
+
+def update_user_password(user_id, password):
+    """Change the password for the selected user."""
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE users SET password = %s WHERE id = %s", (password, user_id))
+            if not cur.rowcount:
+                return False, "User not found. Refresh the table and try again."
+    return True, "Password changed successfully."
 
 
 def count_users():
